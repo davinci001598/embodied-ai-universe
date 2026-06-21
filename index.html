@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>具身智能产业关系星图</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; overflow:hidden; height:100vh; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; color:#888; }
+canvas { display:block; position:fixed; top:0; left:0; z-index:0; }
+
+/* Left sidebar */
+#sidebar { position:absolute; top:0; left:0; width:220px; height:100vh; background:rgba(0,0,0,.7); border-right:1px solid rgba(255,255,255,.06); backdrop-filter:blur(16px); z-index:20; display:flex; flex-direction:column; padding:20px 0; overflow-y:auto; }
+#sidebar .logo { font-size:16px; font-weight:700; color:#fff; padding:0 20px 16px; border-bottom:1px solid rgba(255,255,255,.06); margin-bottom:8px; }
+#sidebar .logo span { font-size:10px; font-weight:400; color:rgba(255,255,255,.3); display:block; margin-top:2px; }
+#sidebar .sec-title { font-size:10px; text-transform:uppercase; letter-spacing:2px; color:rgba(255,255,255,.15); padding:12px 20px 6px; }
+#sidebar .item { display:flex; align-items:center; gap:8px; padding:7px 20px; cursor:pointer; font-size:12px; color:rgba(255,255,255,.4); transition:all .2s; }
+#sidebar .item:hover { color:#fff; background:rgba(255,255,255,.04); }
+#sidebar .item.active { color:#fff; background:rgba(255,255,255,.06); }
+#sidebar .item .dot { width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+#sidebar .item .count { margin-left:auto; font-size:10px; color:rgba(255,255,255,.15); }
+
+/* Search */
+#search { position:absolute; top:20px; right:20px; background:rgba(0,0,0,.7); border:1px solid rgba(255,255,255,.1); border-radius:20px; padding:8px 16px; color:#aaa; font-size:12px; width:180px; outline:none; backdrop-filter:blur(8px); z-index:10; }
+#search:focus { border-color:rgba(255,255,255,.3); color:#fff; }
+#search::placeholder { color:#333; }
+
+/* Legend */
+#legend { position:absolute; bottom:20px; left:240px; display:flex; gap:12px; z-index:10; }
+.leg { display:flex; align-items:center; gap:4px; font-size:10px; color:rgba(255,255,255,.3); }
+.leg .dot { width:6px; height:6px; border-radius:50%; }
+
+/* Stats */
+#stats { position:absolute; bottom:20px; right:20px; font-size:10px; color:rgba(255,255,255,.2); text-align:right; z-index:10; }
+#stats .n { font-size:14px; font-weight:600; color:rgba(255,255,255,.35); display:block; }
+
+/* Tooltip */
+#tooltip { position:absolute; pointer-events:none; opacity:0; background:rgba(0,0,0,.85); border:1px solid rgba(255,255,255,.12); border-radius:8px; padding:6px 12px; color:#ccc; font-size:12px; transform:translate(-50%,-130%); white-space:nowrap; backdrop-filter:blur(8px); z-index:30; transition:opacity .15s; }
+
+/* Detail Panel (slides from right) */
+#panel { position:absolute; top:0; right:-380px; width:340px; height:100vh; background:rgba(0,0,0,.88); border-left:1px solid rgba(255,255,255,.08); backdrop-filter:blur(20px); overflow-y:auto; z-index:25; transition:right .35s cubic-bezier(.22,.61,.36,1); padding:28px 24px; }
+#panel.open { right:0; }
+#panel .close-btn { position:absolute; top:16px; right:16px; background:none; border:none; color:#555; font-size:18px; cursor:pointer; }
+#panel .close-btn:hover { color:#fff; }
+#panel h2 { font-size:18px; color:#fff; margin-bottom:4px; font-weight:600; }
+#panel .cat { font-size:11px; color:rgba(255,255,255,.35); margin-bottom:8px; text-transform:uppercase; letter-spacing:1px; }
+#panel .stars { color:#ffd93d; font-size:13px; margin-bottom:12px; }
+#panel .desc { font-size:12px; color:rgba(255,255,255,.55); line-height:1.7; margin-bottom:16px; }
+#panel .rel-title { font-size:10px; color:rgba(255,255,255,.2); letter-spacing:2px; border-bottom:1px solid rgba(255,255,255,.05); padding-bottom:6px; margin-bottom:10px; }
+#panel .rel { display:flex; align-items:center; gap:7px; font-size:11px; color:rgba(255,255,255,.45); padding:4px 0; transition:color .2s; }
+#panel .rel:hover { color:#fff; }
+#panel .rel-dot { width:5px; height:5px; border-radius:50%; flex-shrink:0; }
+#panel .rel-name { cursor:pointer; }
+#panel .rel-type { font-size:9px; color:rgba(255,255,255,.2); margin-left:auto; }
+
+/* Hint */
+#hint { position:absolute; bottom:60px; left:50%; transform:translateX(-50%); font-size:11px; color:rgba(255,255,255,.15); z-index:5; pointer-events:none; }
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<div id="sidebar">
+  <div class="logo">具身智能<span>Embodied AI Universe · 产业关系星图</span></div>
+  <div class="sec-title">产业层级</div>
+  <div id="cat-list"></div>
+  <div class="sec-title" style="margin-top:8px;">节点列表</div>
+  <div id="node-list"></div>
+</div>
+
+<input id="search" placeholder="搜索..." />
+<div id="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 点击看详情</div>
+
+<div id="legend">
+  <div class="leg"><div class="dot" style="background:#f9a825"></div>供应链</div>
+  <div class="leg"><div class="dot" style="background:#e53935"></div>竞争</div>
+  <div class="leg"><div class="dot" style="background:#43a047"></div>投资</div>
+  <div class="leg"><div class="dot" style="background:#1e88e5"></div>合作</div>
+  <div class="leg"><div class="dot" style="background:#8e24aa"></div>人才</div>
+</div>
+<div id="stats"><span class="n" id="sn">0</span>节点<span class="n" id="sl" style="margin-top:2px">0</span>关系</div>
+
+<div id="panel">
+  <button class="close-btn" onclick="closePanel()">✕</button>
+  <h2 id="pn"></h2><div class="cat" id="pc"></div><div class="stars" id="ps"></div>
+  <div class="desc" id="pd"></div><div class="rel-title">关联关系</div><div id="pr"></div>
+</div>
+<div id="tooltip"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+const cats = {
+  chip:     { label:"AI芯片/算力",  color:"#42a5f5" },
+  sensor:   { label:"传感器",        color:"#26c6da" },
+  actuator: { label:"执行器/关节",   color:"#ff7043" },
+  software: { label:"软件/大模型",   color:"#ab47bc" },
+  body:     { label:"整机制造",      color:"#ffd54f" },
+  app:      { label:"应用场景",      color:"#66bb6a" },
+  capital:  { label:"资本/平台",     color:"#ef5350" },
+};
+
+const ltypes = {
+  supply:  { label:"供应链", color:"#f9a825" },
+  compete: { label:"竞争",   color:"#e53935" },
+  invest:  { label:"投资",   color:"#43a047" },
+  coop:    { label:"合作",   color:"#1e88e5" },
+  talent:  { label:"人才",   color:"#8e24aa" },
+};
+
+const data = {
+  nodes: [
+    { id:"NVIDIA",       cat:"chip",     desc:"Jetson Thor + Isaac GR00T，全球机器人算力统治地位，2025年GTC发布GR00T N1基础模型", stars:5 },
+    { id:"华为昇腾",    cat:"chip",     desc:"盘古大模型+昇腾芯片，国产AI算力替代主力，2025年昇腾910C量产", stars:4 },
+    { id:"地平线",      cat:"chip",     desc:"征程系列芯片，车规级+机器人双线布局，征程6已定点多家机器人客户", stars:4 },
+    { id:"寒武纪",      cat:"chip",     desc:"思元系列AI芯片，边缘端推理，思元590对标A100", stars:3 },
+    { id:"高通",        cat:"chip",     desc:"骁龙平台机器人方案，RB6平台赋能服务机器人", stars:3 },
+    { id:"奥比中光",    cat:"sensor",   desc:"3D视觉传感器龙头，深度相机模组全球出货领先", stars:3 },
+    { id:"禾赛科技",    cat:"sensor",   desc:"激光雷达国产龙头，AT系列获多家机器人客户定点", stars:3 },
+    { id:"舜宇光学",    cat:"sensor",   desc:"机器人视觉模组核心供应商，镜头模组覆盖感知全栈", stars:3 },
+    { id:"绿的谐波",    cat:"actuator", desc:"谐波减速器国产龙头，打破日本HD垄断，人形机器人核心供应商", stars:4 },
+    { id:"双环传动",    cat:"actuator", desc:"RV减速器国产替代领军，中低端市场占有率第一", stars:3 },
+    { id:"汇川技术",    cat:"actuator", desc:"伺服电机与驱动系统龙头，工业机器人国产伺服市占率第一", stars:3 },
+    { id:"灵巧手",      cat:"actuator", desc:"因时/钧舵等，占整机成本34%的关键部件，五指灵巧手国产突破", stars:3 },
+    { id:"华为盘古",    cat:"software", desc:"开源具身大模型，降低中游开发门槛，已适配多家人形机器人", stars:5 },
+    { id:"OpenAI",       cat:"software", desc:"重返机器人赛道，GPT推理赋能Figure/1X，多模态理解驱动具身智能", stars:5 },
+    { id:"DeepMind",     cat:"software", desc:"RT系列机器人模型，RT-2视觉语言动作模型打通感知到执行", stars:4 },
+    { id:"灵渠OS",      cat:"software", desc:"国产机器人操作系统，硬件调度与运动规划一体化平台", stars:3 },
+    { id:"智谱AI",      cat:"software", desc:"GLM大模型多模态理解，赋能机器人语义交互与任务规划", stars:3 },
+    { id:"宇树科技",    cat:"body",     desc:"冲刺A股人形机器人第一股，运动控制见长，消费级四足全球领先", stars:5 },
+    { id:"智元机器人",  cat:"body",     desc:"通用型人形机器人，2025年出货超5000台，远征A2已量产下线", stars:5 },
+    { id:"特斯拉Optimus",cat:"body",    desc:"跨界巨头，工厂部署先行，Optimus Gen3灵巧手自由度大幅提升", stars:5 },
+    { id:"Figure AI",    cat:"body",     desc:"AI原生挑战者，估值390亿美元，Figure 02已进入宝马工厂测试", stars:5 },
+    { id:"优必选",      cat:"body",     desc:"Walker系列工业+商业双线，港股人形机器人第一股", stars:4 },
+    { id:"傅立叶",      cat:"body",     desc:"GR3康复型人形机器人，切入医疗康复场景，下肢外骨骼获批", stars:3 },
+    { id:"开普勒",      cat:"body",     desc:"物流型人形机器人，仓储场景专精，已获京东等头部客户", stars:3 },
+    { id:"1X Tech",      cat:"body",     desc:"挪威人形机器人，轻量家用方向，NEO Beta面向家庭场景", stars:3 },
+    { id:"波士顿动力",  cat:"body",     desc:"Atlas电动版，运动能力行业标杆，从液压到电动全面迭代", stars:4 },
+    { id:"工业制造",    cat:"app",      desc:"汽车装配/钢铁巡检/核电运维等复杂场景，具身智能最大落地市场", stars:5 },
+    { id:"仓储物流",    cat:"app",      desc:"京东/菜鸟领跑，搬运分拣末端配送，仓储机器人渗透率超40%", stars:4 },
+    { id:"医疗康养",    cat:"app",      desc:"天智航手术/傅立叶康复/养老服务，老龄化驱动刚需", stars:4 },
+    { id:"家政服务",    cat:"app",      desc:"科沃斯清洁/膳食辅助/安全看护，消费级最大想象空间", stars:3 },
+    { id:"科研教育",    cat:"app",      desc:"高校占项目数70%，产学研核心驱动，开源社区活跃", stars:4 },
+    { id:"商业零售",    cat:"app",      desc:"优必选导览/机场导引/安防巡逻，公共服务场景成熟度最高", stars:3 },
+    { id:"红杉中国",    cat:"capital",  desc:"重仓具身智能赛道，多轮领投智元/宇树，赛道最大机构投资者", stars:3 },
+    { id:"高瓴创投",    cat:"capital",  desc:"智元/宇树早期投资方，持续加注具身智能产业链", stars:3 },
+    { id:"国家大基金",  cat:"capital",  desc:"芯片/传感器国产替代战略投资，二期重点布局AI芯片", stars:4 },
+    { id:"地方政府",    cat:"capital",  desc:"算力券/语料券/中试补贴，北上深杭争相打造具身智能产业高地", stars:3 },
+    { id:"腾讯",        cat:"capital",  desc:"机器人+AI双线产业布局，投资优必选/智元，自研混元大模型", stars:3 },
+  ],
+  links: [
+    { source:"NVIDIA", target:"宇树科技", type:"supply" },
+    { source:"NVIDIA", target:"智元机器人", type:"supply" },
+    { source:"NVIDIA", target:"Figure AI", type:"supply" },
+    { source:"NVIDIA", target:"1X Tech", type:"supply" },
+    { source:"NVIDIA", target:"特斯拉Optimus", type:"supply" },
+    { source:"NVIDIA", target:"波士顿动力", type:"supply" },
+    { source:"华为昇腾", target:"宇树科技", type:"supply" },
+    { source:"华为昇腾", target:"智元机器人", type:"supply" },
+    { source:"华为昇腾", target:"优必选", type:"supply" },
+    { source:"地平线", target:"智元机器人", type:"supply" },
+    { source:"地平线", target:"优必选", type:"supply" },
+    { source:"高通", target:"Figure AI", type:"supply" },
+    { source:"高通", target:"1X Tech", type:"supply" },
+    { source:"奥比中光", target:"宇树科技", type:"supply" },
+    { source:"奥比中光", target:"智元机器人", type:"supply" },
+    { source:"奥比中光", target:"优必选", type:"supply" },
+    { source:"禾赛科技", target:"宇树科技", type:"supply" },
+    { source:"禾赛科技", target:"特斯拉Optimus", type:"supply" },
+    { source:"舜宇光学", target:"智元机器人", type:"supply" },
+    { source:"绿的谐波", target:"宇树科技", type:"supply" },
+    { source:"绿的谐波", target:"智元机器人", type:"supply" },
+    { source:"绿的谐波", target:"优必选", type:"supply" },
+    { source:"绿的谐波", target:"傅立叶", type:"supply" },
+    { source:"双环传动", target:"优必选", type:"supply" },
+    { source:"双环传动", target:"开普勒", type:"supply" },
+    { source:"汇川技术", target:"宇树科技", type:"supply" },
+    { source:"汇川技术", target:"智元机器人", type:"supply" },
+    { source:"汇川技术", target:"特斯拉Optimus", type:"supply" },
+    { source:"灵巧手", target:"宇树科技", type:"supply" },
+    { source:"灵巧手", target:"智元机器人", type:"supply" },
+    { source:"灵巧手", target:"Figure AI", type:"supply" },
+    { source:"灵巧手", target:"特斯拉Optimus", type:"supply" },
+    { source:"华为盘古", target:"宇树科技", type:"supply" },
+    { source:"华为盘古", target:"智元机器人", type:"supply" },
+    { source:"华为盘古", target:"优必选", type:"supply" },
+    { source:"OpenAI", target:"Figure AI", type:"supply" },
+    { source:"OpenAI", target:"1X Tech", type:"supply" },
+    { source:"DeepMind", target:"特斯拉Optimus", type:"supply" },
+    { source:"灵渠OS", target:"宇树科技", type:"supply" },
+    { source:"灵渠OS", target:"智元机器人", type:"supply" },
+    { source:"智谱AI", target:"智元机器人", type:"supply" },
+    { source:"宇树科技", target:"智元机器人", type:"compete" },
+    { source:"宇树科技", target:"特斯拉Optimus", type:"compete" },
+    { source:"宇树科技", target:"Figure AI", type:"compete" },
+    { source:"智元机器人", target:"特斯拉Optimus", type:"compete" },
+    { source:"智元机器人", target:"Figure AI", type:"compete" },
+    { source:"特斯拉Optimus", target:"Figure AI", type:"compete" },
+    { source:"优必选", target:"傅立叶", type:"compete" },
+    { source:"优必选", target:"开普勒", type:"compete" },
+    { source:"NVIDIA", target:"华为昇腾", type:"compete" },
+    { source:"NVIDIA", target:"地平线", type:"compete" },
+    { source:"华为昇腾", target:"地平线", type:"compete" },
+    { source:"华为昇腾", target:"高通", type:"compete" },
+    { source:"绿的谐波", target:"双环传动", type:"compete" },
+    { source:"华为盘古", target:"OpenAI", type:"compete" },
+    { source:"华为盘古", target:"DeepMind", type:"compete" },
+    { source:"奥比中光", target:"禾赛科技", type:"compete" },
+    { source:"OpenAI", target:"DeepMind", type:"compete" },
+    { source:"红杉中国", target:"宇树科技", type:"invest" },
+    { source:"红杉中国", target:"智元机器人", type:"invest" },
+    { source:"高瓴创投", target:"智元机器人", type:"invest" },
+    { source:"高瓴创投", target:"宇树科技", type:"invest" },
+    { source:"国家大基金", target:"地平线", type:"invest" },
+    { source:"国家大基金", target:"寒武纪", type:"invest" },
+    { source:"国家大基金", target:"绿的谐波", type:"invest" },
+    { source:"地方政府", target:"宇树科技", type:"invest" },
+    { source:"地方政府", target:"智元机器人", type:"invest" },
+    { source:"腾讯", target:"优必选", type:"invest" },
+    { source:"腾讯", target:"智元机器人", type:"invest" },
+    { source:"华为盘古", target:"华为昇腾", type:"coop" },
+    { source:"宇树科技", target:"华为盘古", type:"coop" },
+    { source:"智元机器人", target:"华为盘古", type:"coop" },
+    { source:"宇树科技", target:"智谱AI", type:"coop" },
+    { source:"特斯拉Optimus", target:"OpenAI", type:"coop" },
+    { source:"地平线", target:"宇树科技", type:"coop" },
+    { source:"DeepMind", target:"特斯拉Optimus", type:"talent" },
+    { source:"波士顿动力", target:"特斯拉Optimus", type:"talent" },
+    { source:"OpenAI", target:"1X Tech", type:"talent" },
+    { source:"华为昇腾", target:"地平线", type:"talent" },
+    { source:"宇树科技", target:"工业制造", type:"supply" },
+    { source:"宇树科技", target:"仓储物流", type:"supply" },
+    { source:"智元机器人", target:"工业制造", type:"supply" },
+    { source:"智元机器人", target:"医疗康养", type:"supply" },
+    { source:"智元机器人", target:"科研教育", type:"supply" },
+    { source:"特斯拉Optimus", target:"工业制造", type:"supply" },
+    { source:"优必选", target:"工业制造", type:"supply" },
+    { source:"优必选", target:"商业零售", type:"supply" },
+    { source:"优必选", target:"科研教育", type:"supply" },
+    { source:"傅立叶", target:"医疗康养", type:"supply" },
+    { source:"开普勒", target:"仓储物流", type:"supply" },
+    { source:"1X Tech", target:"家政服务", type:"supply" },
+    { source:"波士顿动力", target:"工业制造", type:"supply" },
+  ]
+};
+
+// Build sidebar
+const catList = document.getElementById("cat-list");
+const nodeList = document.getElementById("node-list");
+const catKeys = Object.keys(cats);
+catKeys.forEach((key, idx) => {
+  const c = cats[key];
+  const cnt = data.nodes.filter(n => n.cat === key).length;
+  const div = document.createElement("div");
+  div.className = "item" + (idx === 0 ? " active" : "");
+  div.innerHTML = `<div class="dot" style="background:${c.color}"></div>${c.label}<span class="count">${cnt}</span>`;
+  div.onclick = () => {
+    document.querySelectorAll("#cat-list .item").forEach(el => el.classList.remove("active"));
+    div.classList.add("active");
+    filterByCat(key);
+  };
+  catList.appendChild(div);
+});
+
+data.nodes.forEach(n => {
+  const div = document.createElement("div");
+  div.className = "item";
+  div.innerHTML = `<div class="dot" style="background:${cats[n.cat].color}"></div>${n.id}`;
+  div.onclick = () => focusNode(n.id);
+  nodeList.appendChild(div);
+});
+
+document.getElementById("sn").textContent = data.nodes.length;
+document.getElementById("sl").textContent = data.links.length;
+
+// Scene
+let W = window.innerWidth, H = window.innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ReinhardToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, W/H, 1, 1000);
+camera.position.set(12, 8, 28);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 5;
+controls.maxDistance = 80;
+controls.target.set(0, 0, 0);
+
+// Bloom
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(W, H), 0.8, 0.3, 0.85);
+bloomPass.threshold = 0.1;
+bloomPass.strength = 1.2;
+bloomPass.radius = 0.5;
+composer.addPass(bloomPass);
+
+// Stars bg
+const starsGeo = new THREE.BufferGeometry();
+const starsCount = 3000;
+const starsPos = new Float32Array(starsCount * 3);
+const starsCol = new Float32Array(starsCount * 3);
+for (let i = 0; i < starsCount; i++) {
+  const r = 20 + Math.random() * 40;
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.acos(2 * Math.random() - 1);
+  starsPos[i*3] = r * Math.sin(phi) * Math.cos(theta);
+  starsPos[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+  starsPos[i*3+2] = r * Math.cos(phi);
+  const c = new THREE.Color().setHSL(Math.random() * 0.2 + 0.55, 0.3, 0.5 + Math.random() * 0.5);
+  starsCol[i*3] = c.r; starsCol[i*3+1] = c.g; starsCol[i*3+2] = c.b;
+}
+starsGeo.setAttribute('position', new THREE.BufferAttribute(starsPos, 3));
+starsGeo.setAttribute('color', new THREE.BufferAttribute(starsCol, 3));
+const starsMat = new THREE.PointsMaterial({ size: 0.06, vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+const stars = new THREE.Points(starsGeo, starsMat);
+scene.add(stars);
+
+// Nodes
+const nodeObjs = [];
+const nodeMap = {};
+data.nodes.forEach(n => {
+  const r = 0.2 + n.stars * 0.1;
+  const geo = new THREE.SphereGeometry(r, 48, 48);
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(cats[n.cat].color), roughness: 0.15, metalness: 0.05, emissive: new THREE.Color(cats[n.cat].color), emissiveIntensity: 0.7 });
+  const mesh = new THREE.Mesh(geo, mat);
+  const u = Math.random(), v = Math.random();
+  const theta = 2 * Math.PI * u;
+  const phi = Math.acos(2 * v - 1);
+  const rad = 5 + Math.random() * 8;
+  mesh.position.set(rad * Math.sin(phi) * Math.cos(theta), rad * Math.sin(phi) * Math.sin(theta), rad * Math.cos(phi));
+  mesh.userData = { id: n.id, cat: n.cat, stars: n.stars, desc: n.desc, vx:0, vy:0, vz:0 };
+  scene.add(mesh);
+  nodeObjs.push(mesh);
+  nodeMap[n.id] = mesh;
+
+  // Glow ring
+  const ringGeo = new THREE.RingGeometry(r * 1.3, r * 1.7, 48);
+  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(cats[n.cat].color), side: THREE.DoubleSide, transparent: true, opacity: 0.25, depthWrite: false });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.lookAt(new THREE.Vector3(0, 0, 1));
+  mesh.add(ring);
+});
+
+// Links
+const linkLines = [];
+const linkMap = {};
+data.links.forEach(l => {
+  if (!linkMap[l.source]) linkMap[l.source] = [];
+  if (!linkMap[l.target]) linkMap[l.target] = [];
+  linkMap[l.source].push(l);
+  linkMap[l.target].push(l);
+  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3());
+  const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.04, 8, false);
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(ltypes[l.type].color), transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending });
+  const tube = new THREE.Mesh(tubeGeo, mat);
+  tube.userData = { source: l.source, target: l.target, type: l.type };
+  scene.add(tube);
+  linkLines.push(tube);
+});
+
+// Lights
+scene.add(new THREE.AmbientLight(0x222244, 0.6));
+const dLight = new THREE.DirectionalLight(0xffffff, 0.5);
+dLight.position.set(10, 15, 10);
+scene.add(dLight);
+
+// Force sim
+const linkPairs = data.links.map(l => ({ a: nodeMap[l.source], b: nodeMap[l.target] }));
+
+function simulate() {
+  const dt = 0.015;
+  const repulsion = 20;
+  const attraction = 0.035;
+  const damping = 0.93;
+  const centerS = 0.04;
+  for (let i = 0; i < nodeObjs.length; i++) {
+    for (let j = i + 1; j < nodeObjs.length; j++) {
+      const a = nodeObjs[i], b = nodeObjs[j];
+      const dx = b.position.x - a.position.x, dy = b.position.y - a.position.y, dz = b.position.z - a.position.z;
+      const dist = Math.sqrt(dx*dx+dy*dy+dz*dz) + 0.01;
+      const f = repulsion / (dist * dist);
+      const fx = dx/dist*f, fy = dy/dist*f, fz = dz/dist*f;
+      a.userData.vx -= fx*dt; a.userData.vy -= fy*dt; a.userData.vz -= fz*dt;
+      b.userData.vx += fx*dt; b.userData.vy += fy*dt; b.userData.vz += fz*dt;
+    }
+  }
+  linkPairs.forEach(({a, b}) => {
+    const dx = b.position.x - a.position.x, dy = b.position.y - a.position.y, dz = b.position.z - a.position.z;
+    const dist = Math.sqrt(dx*dx+dy*dy+dz*dz) + 0.01;
+    const f = attraction * (dist - 2.8);
+    const fx = dx/dist*f, fy = dy/dist*f, fz = dz/dist*f;
+    a.userData.vx += fx*dt; a.userData.vy += fy*dt; a.userData.vz += fz*dt;
+    b.userData.vx -= fx*dt; b.userData.vy -= fy*dt; b.userData.vz -= fz*dt;
+  });
+  nodeObjs.forEach(n => {
+    n.userData.vx -= n.position.x * centerS * dt;
+    n.userData.vy -= n.position.y * centerS * dt;
+    n.userData.vz -= n.position.z * centerS * dt;
+    n.userData.vx *= damping; n.userData.vy *= damping; n.userData.vz *= damping;
+    n.position.x += n.userData.vx; n.position.y += n.userData.vy; n.position.z += n.userData.vz;
+  });
+}
+
+function updateLinks() {
+  linkLines.forEach(tube => {
+    const a = nodeMap[tube.userData.source], b = nodeMap[tube.userData.target];
+    if (!a || !b) return;
+    const mid = new THREE.Vector3().addVectors(a.position, b.position).multiplyScalar(0.5);
+    const dir = new THREE.Vector3().subVectors(b.position, a.position);
+    const perp = new THREE.Vector3(-dir.y, dir.x, 0).normalize().multiplyScalar(dir.length() * 0.35);
+    tube.geometry.dispose();
+    tube.geometry = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a.position.clone(), mid.add(perp), b.position.clone()), 24, 0.04, 8, false);
+  });
+}
+
+// Interaction
+let hovered = null, selected = null;
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+function onMouseMove(e) {
+  mouse.x = (e.clientX / W) * 2 - 1;
+  mouse.y = -(e.clientY / H) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(nodeObjs);
+  if (hits.length > 0) {
+    const obj = hits[0].object;
+    if (hovered !== obj) {
+      if (hovered && hovered !== selected) hovered.material.emissiveIntensity = 0.7;
+      hovered = obj;
+      if (hovered !== selected) hovered.material.emissiveIntensity = 1.5;
+      document.getElementById("tooltip").style.opacity = "1";
+      document.getElementById("tooltip").style.left = e.clientX + "px";
+      document.getElementById("tooltip").style.top = e.clientY + "px";
+      document.getElementById("tooltip").textContent = obj.userData.id;
+    }
+  } else {
+    if (hovered && hovered !== selected) hovered.material.emissiveIntensity = 0.7;
+    hovered = null;
+    document.getElementById("tooltip").style.opacity = "0";
+  }
+}
+
+function onClick(e) {
+  if (e.target.closest('#sidebar') || e.target.closest('#panel') || e.target.closest('#search')) return;
+  mouse.x = (e.clientX / W) * 2 - 1;
+  mouse.y = -(e.clientY / H) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(nodeObjs);
+  if (hits.length > 0) {
+    const obj = hits[0].object;
+    selectNode(obj);
+  } else {
+    deselectNode();
+  }
+}
+
+function selectNode(obj) {
+  if (selected) { selected.material.emissiveIntensity = 0.7; }
+  selected = obj;
+  selected.material.emissiveIntensity = 2.0;
+  linkLines.forEach(t => {
+    const match = t.userData.source === obj.userData.id || t.userData.target === obj.userData.id;
+    t.material.opacity = match ? 0.85 : 0.04;
+  });
+  openPanel(obj.userData);
+}
+
+function deselectNode() {
+  if (selected) selected.material.emissiveIntensity = 0.7;
+  selected = null;
+  linkLines.forEach(t => t.material.opacity = 0.3);
+  closePanel();
+}
+
+function filterByCat(cat) {
+  nodeObjs.forEach(m => {
+    if (m.userData.cat === cat) {
+      m.material.opacity = 1;
+      m.material.emissiveIntensity = 0.7;
+    } else {
+      m.material.opacity = 0.08;
+      m.material.emissiveIntensity = 0.02;
+    }
+  });
+  linkLines.forEach(t => {
+    const sa = nodeMap[t.userData.source], sb = nodeMap[t.userData.target];
+    if (sa && sb && (sa.userData.cat === cat || sb.userData.cat === cat)) {
+      t.material.opacity = 0.5;
+    } else {
+      t.material.opacity = 0.02;
+    }
+  });
+  deselectNode();
+}
+
+function focusNode(id) {
+  const mesh = nodeMap[id];
+  if (!mesh) return;
+  // Reset all
+  nodeObjs.forEach(m => { m.material.opacity = 1; m.material.emissiveIntensity = 0.7; });
+  linkLines.forEach(t => t.material.opacity = 0.3);
+  selectNode(mesh);
+  const target = mesh.position.clone();
+  controls.target.lerp(target, 0.5);
+}
+
+function openPanel(ud) {
+  document.getElementById("pn").textContent = ud.id;
+  document.getElementById("pc").textContent = cats[ud.cat].label;
+  document.getElementById("ps").textContent = "★".repeat(ud.stars) + "☆".repeat(5 - ud.stars);
+  document.getElementById("pd").textContent = ud.desc;
+  const rels = linkMap[ud.id] || [];
+  const pr = document.getElementById("pr");
+  pr.innerHTML = "";
+  const seen = new Set();
+  rels.forEach(l => {
+    const other = l.source === ud.id ? l.target : l.source;
+    if (seen.has(other)) return;
+    seen.add(other);
+    const t = ltypes[l.type];
+    const div = document.createElement("div");
+    div.className = "rel";
+    div.innerHTML = `<div class="rel-dot" style="background:${t.color}"></div><span class="rel-name">${other}</span><span class="rel-type">${t.label}</span>`;
+    div.querySelector(".rel-name").onclick = (e) => { e.stopPropagation(); focusNode(other); };
+    pr.appendChild(div);
+  });
+  document.getElementById("panel").classList.add("open");
+}
+
+function closePanel() { document.getElementById("panel").classList.remove("open"); }
+window.closePanel = closePanel;
+
+// Search
+document.getElementById("search").addEventListener("input", function() {
+  const q = this.value.trim().toLowerCase();
+  if (!q) { deselectNode(); nodeObjs.forEach(m => { m.material.opacity = 1; m.material.emissiveIntensity = 0.7; }); linkLines.forEach(t => t.material.opacity = 0.3); return; }
+  const found = data.nodes.find(n => n.id.toLowerCase().includes(q));
+  if (found) focusNode(found.id);
+});
+
+window.addEventListener("resize", () => {
+  W = window.innerWidth; H = window.innerHeight;
+  renderer.setSize(W, H);
+  composer.setSize(W, H);
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+});
+window.addEventListener("mousemove", onMouseMove);
+window.addEventListener("click", onClick);
+
+// Animate
+let tick = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  if (tick < 500) { simulate(); if (tick % 4 === 0) updateLinks(); } else if (tick === 500) updateLinks();
+  tick++;
+  stars.rotation.y += 0.00015;
+  stars.rotation.x += 0.00005;
+  controls.update();
+  composer.render();
+}
+animate();
+</script>
+</body>
+</html>
